@@ -90,7 +90,7 @@ internal static class Reseeder
         return Compat.GetRandomActList(rng, unlockState);
     }
 
-    public static async Task ReseedAsync(ReseedPlan plan)
+    public static async Task ReseedAsync(ReseedPlan plan, Action lockUi, Action unlockUi)
     {
         if (_isReseeding)
         {
@@ -106,6 +106,7 @@ internal static class Reseeder
         }
 
         _isReseeding = true;
+        var uiLocked = false;
         var tornDown = false;
         try
         {
@@ -118,26 +119,35 @@ internal static class Reseeder
             var modifiers = plan.Modifiers.Select(ModifierModel.FromSerializable).ToList();
             var player = Player.CreateForNewRun(plan.Character, unlockState, SingleplayerNetId);
             player.ExtraFields.IsPlayingRotatingCharacter = plan.IsPlayingRotatingCharacter;
+            var startRun = Compat.BindStartNewSingleplayerRun(
+                game, player, acts, modifiers, seed, plan.GameMode, plan.IsCustomGame, plan.AscensionLevel);
 
             Log.Info(
                 $"[QuickReseed] Reseeding: character={plan.Character.Id.Entry} mode={plan.GameMode} " +
                 $"custom={plan.IsCustomGame} ascension={plan.AscensionLevel} modifiers={modifiers.Count} newSeed={seed}");
 
-            NRunMusicController.Instance?.StopMusic();
-            tornDown = true;
-            RunManager.Instance.CleanUp();
+            // The transition only swallows input once its fade has finished, and not at all in Instant fast
+            // mode, so the old pause menu stays clickable through the load. Lock it first: a Give Up click
+            // landing here would otherwise abandon the run that is being created.
+            lockUi();
+            uiLocked = true;
 
+            // Fade, then tear down: the same order NGame.ReturnToMainMenu uses. Music stops only once the
+            // screen is dark, so a failed fade leaves the current run exactly as it was.
             SfxCmd.Play(player.Character.CharacterTransitionSfx);
             await game.Transition.FadeOut(0.8f, player.Character.CharacterSelectTransitionPath);
+
+            tornDown = true;
+            NRunMusicController.Instance?.StopMusic();
+            RunManager.Instance.CleanUp();
             game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
-            await Compat.StartNewSingleplayerRun(
-                game, player, acts, modifiers, seed, plan.GameMode, plan.IsCustomGame, plan.AscensionLevel);
+            await startRun();
 
             Log.Info($"[QuickReseed] Reseed complete, new seed {seed}");
         }
         catch (Exception e)
         {
-            Log.Error($"[QuickReseed] Reseed failed (tornDown={tornDown}): {e}");
+            Log.Error($"[QuickReseed] Reseed failed (uiLocked={uiLocked}, tornDown={tornDown}): {e}");
             if (tornDown)
             {
                 try
@@ -149,6 +159,12 @@ internal static class Reseeder
                     Log.Error($"[QuickReseed] Cleanup after failed reseed also failed: {cleanupError}");
                 }
                 await game.ReturnToMainMenuWithInternalError(e);
+            }
+            else if (uiLocked)
+            {
+                // The run was never touched; undo the lock and any partial fade so the player can carry on.
+                unlockUi();
+                await game.Transition.FadeIn();
             }
         }
         finally

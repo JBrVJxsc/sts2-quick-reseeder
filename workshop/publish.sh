@@ -26,7 +26,7 @@ ID_FILE="$HERE/workshop/published_id"
 [ -f "$PREVIEW" ] || { echo "Missing $PREVIEW" >&2; exit 1; }
 [ "$(stat -f%z "$PREVIEW" 2>/dev/null || stat -c%s "$PREVIEW")" -lt 1048576 ] || { echo "preview.png must be under 1 MB" >&2; exit 1; }
 
-PUBLISHED_ID="$(tr -d '[:space:]' < "$ID_FILE" 2>/dev/null || true)"
+PUBLISHED_ID="$( { tr -d "[:space:]" < "$ID_FILE"; } 2>/dev/null || true)"
 PUBLISHED_ID="${PUBLISHED_ID:-0}"
 VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$HERE/QuickReseed.json")"
 CHANGENOTE="${CHANGENOTE:-$VERSION}"

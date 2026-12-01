@@ -3,7 +3,7 @@
   "name": "Quick Reseed",
   "author": "laonawuli",
   "description": "Adds a Reseed button to the pause menu that restarts the current run with the same character and game mode on a new random seed.",
-  "version": "v1.0.0",
+  "version": "v1.0.1",
   "min_game_version": "0.113.0",
   "has_pck": false,
   "has_dll": true,

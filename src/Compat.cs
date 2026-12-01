@@ -61,7 +61,12 @@ internal static class Compat
         return result.ToList();
     }
 
-    public static Task StartNewSingleplayerRun(
+    /// <summary>
+    /// Binds the arguments for NGame.StartNewSingleplayerRun and returns a closure that starts the run. Binding
+    /// is split from invoking so a signature mismatch on this build throws while the current run is still intact,
+    /// before the caller tears it down.
+    /// </summary>
+    public static Func<Task> BindStartNewSingleplayerRun(
         NGame game,
         Player player,
         IReadOnlyList<ActModel> acts,
@@ -71,7 +76,8 @@ internal static class Compat
         bool isCustomGame,
         int ascensionLevel)
     {
-        var args = BindArguments(StartNewSingleplayerRunMethod!, new Dictionary<string, object?>
+        var method = StartNewSingleplayerRunMethod!;
+        var args = BindArguments(method, new Dictionary<string, object?>
         {
             ["player"] = player,
             ["shouldSave"] = true,
@@ -83,7 +89,7 @@ internal static class Compat
             ["ascensionLevel"] = ascensionLevel,
             ["dailyTime"] = null,
         });
-        return (Task)StartNewSingleplayerRunMethod!.Invoke(game, args)!;
+        return () => (Task)method.Invoke(game, args)!;
     }
 
     /// <summary>

@@ -83,7 +83,7 @@ internal static class PauseMenuPatches
         container.AddChild(button);
         container.MoveChild(button, giveUpButton.GetIndex());
         SetLabel(button);
-        button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => OnPressed()));
+        button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => OnPressed(container)));
         RebuildFocusChain(container);
     }
 
@@ -126,20 +126,20 @@ internal static class PauseMenuPatches
         button.GetNode<MegaLabel>("Label").SetTextAutoSize(Strings.Get(Strings.ButtonKey));
     }
 
-    private static void OnPressed()
+    private static void OnPressed(Control container)
     {
-        _ = ConfirmAndReseedGuardedAsync();
+        _ = ConfirmAndReseedGuardedAsync(container);
     }
 
     /// <summary>
     /// Swallows and logs everything instead of using TaskHelper.RunSafely, which rethrows and reports to the
     /// game's Sentry — a mod failure is not a game crash and should not be filed as one.
     /// </summary>
-    private static async Task ConfirmAndReseedGuardedAsync()
+    private static async Task ConfirmAndReseedGuardedAsync(Control container)
     {
         try
         {
-            await ConfirmAndReseedAsync();
+            await ConfirmAndReseedAsync(container);
         }
         catch (Exception e)
         {
@@ -147,8 +147,25 @@ internal static class PauseMenuPatches
         }
     }
 
+    /// <summary>
+    /// Disables every pause-menu button, like NPauseMenu.CloseToMenu does before leaving the run, and returns an
+    /// action that re-enables exactly the ones it disabled (Give Up, say, may already have been disabled).
+    /// </summary>
+    private static Action LockPauseMenu(Control container)
+    {
+        var locked = container.GetChildren().OfType<NPauseMenuButton>().Where(b => b.IsEnabled).ToList();
+        foreach (var button in locked) button.Disable();
+        return () =>
+        {
+            foreach (var button in locked)
+            {
+                if (GodotObject.IsInstanceValid(button)) button.Enable();
+            }
+        };
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task ConfirmAndReseedAsync()
+    private static async Task ConfirmAndReseedAsync(Control container)
     {
         if (Reseeder.WhyCannotReseed() is { } reason)
         {
@@ -160,8 +177,15 @@ internal static class PauseMenuPatches
         var (character, mode) = Reseeder.DescribeForUi(plan);
 
         var modalContainer = NModalContainer.Instance;
+        if (modalContainer == null || modalContainer.OpenModal != null)
+        {
+            // NModalContainer.Add silently refuses a second modal; showing ours would leave a detached popup
+            // whose confirmation never completes.
+            Log.Warn("[QuickReseed] Another modal is open, ignoring press");
+            return;
+        }
         var popup = NGenericPopup.Create();
-        if (modalContainer == null || popup == null) return;
+        if (popup == null) return;
         modalContainer.Add(popup);
 
         // WaitForConfirmation only takes loc-table keys. It wires the buttons and sets placeholder text
@@ -190,7 +214,11 @@ internal static class PauseMenuPatches
             return;
         }
 
-        await Reseeder.ReseedAsync(plan);
+        Action? unlock = null;
+        await Reseeder.ReseedAsync(
+            plan,
+            lockUi: () => unlock = LockPauseMenu(container),
+            unlockUi: () => unlock?.Invoke());
     }
 
     private static void RebuildFocusChain(Control container)
