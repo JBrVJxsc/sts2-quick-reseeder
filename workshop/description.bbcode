@@ -1,0 +1,69 @@
+[h1]Quick Reseed[/h1]
+
+[b]Same run, new seed. One button.[/b]
+
+Adds a [b]Reseed[/b] button to the pause menu. Confirm, and your run restarts with the [b]same character, game mode, ascension and custom modifiers[/b] on a [b]brand-new random seed[/b]. It does one thing, and does it reliably.
+
+[h2]What carries over[/h2]
+[table]
+[tr][th]Mode[/th][th]Reseed[/th][th]Kept[/th][/tr]
+[tr][td]Standard[/td][td]Yes[/td][td]Character, ascension[/td][/tr]
+[tr][td]Custom[/td][td]Yes[/td][td]Character, ascension, all modifiers[/td][/tr]
+[tr][td]Blitz[/td][td]Yes[/td][td]Character, ascension[/td][/tr]
+[tr][td]Dread[/td][td]Yes[/td][td]Character, rotating-character choice[/td][/tr]
+[tr][td]Daily[/td][td]No[/td][td]The seed [i]is[/i] the daily, so a new seed would no longer be that daily[/td][/tr]
+[tr][td]Multiplayer[/td][td]No[/td][td]-[/td][/tr]
+[/table]
+
+Acts, deck, relics, gold and map are all rolled fresh from the new seed, the same way the game does it when you embark.
+
+[h2]Why this one[/h2]
+[list]
+[*][b]A confirmation popup[/b] that names the character and mode, so you can't reseed by accident.
+[*][b]Every game mode[/b]: Standard, Custom, Blitz and Dread.
+[*][b]The old run just disappears[/b]: no loss recorded, nothing added to run history, win streak untouched.
+[*][b]No dependencies[/b]: no BaseLib, no RitsuLib.
+[*][b]All 17 game languages[/b], reusing the game's own wording for characters, modes and Yes/No.
+[*][b]Public and public-beta branches[/b] from one build. If a game update changes something the mod relies on, the Reseed button just stays disabled. Your pause menu keeps working either way.
+[*]Works alongside Quick Restart and other pause-menu mods.
+[/list]
+
+Client-side only; it doesn't affect gameplay or multiplayer sync.
+
+Source code: https://github.com/JBrVJxsc/sts2-quick-reseeder
+
+[hr][/hr]
+
+[h1]换种子重开 (Quick Reseed)[/h1]
+
+[b]同一局，换个种子。一键搞定。[/b]
+
+在暂停菜单中加入[b]「换种子重开」[/b]按钮。确认后，将以[b]相同的角色、游戏模式、进阶等级和自定义修改器[/b]，使用[b]全新的随机种子[/b]重新开始。只做一件事，并把它做稳。
+
+[h2]保留内容[/h2]
+[table]
+[tr][th]模式[/th][th]可用[/th][th]保留[/th][/tr]
+[tr][td]标准[/td][td]是[/td][td]角色、进阶等级[/td][/tr]
+[tr][td]自定义[/td][td]是[/td][td]角色、进阶等级、全部修改器[/td][/tr]
+[tr][td]极速[/td][td]是[/td][td]角色、进阶等级[/td][/tr]
+[tr][td]恐惧[/td][td]是[/td][td]角色、轮换角色设置[/td][/tr]
+[tr][td]每日挑战[/td][td]否[/td][td]每日挑战由种子决定，换种子就不再是同一个每日挑战[/td][/tr]
+[tr][td]多人联机[/td][td]否[/td][td]-[/td][/tr]
+[/table]
+
+幕、卡组、遗物、金币和地图都会按新种子重新生成，与正常出发时的生成方式一致。
+
+[h2]特点[/h2]
+[list]
+[*][b]确认弹窗[/b]会显示角色和模式，防止误触。
+[*][b]支持所有模式[/b]：标准、自定义、极速、恐惧。
+[*][b]旧对局直接消失[/b]：不计为失败、不写入历史记录、不影响连胜。
+[*][b]无任何前置依赖[/b]：不需要 BaseLib 或 RitsuLib。
+[*][b]支持游戏全部 17 种语言[/b]，角色、模式和「是/否」直接沿用游戏自带的译文。
+[*][b]同一个版本同时支持正式版和测试版 (public-beta)[/b]。如果游戏更新改动了模组依赖的内容，按钮只会保持禁用，暂停菜单照常工作。
+[*]可与 Quick Restart 等其他暂停菜单模组共存。
+[/list]
+
+仅客户端生效，不影响游戏平衡与联机同步。
+
+源代码：https://github.com/JBrVJxsc/sts2-quick-reseeder

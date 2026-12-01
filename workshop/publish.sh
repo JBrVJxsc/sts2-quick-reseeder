@@ -1,50 +1,88 @@
 #!/usr/bin/env bash
 # Upload dist/QuickReseed to the Steam Workshop with SteamCMD.
 #
-#   ./package.sh                       # build + stage dist/QuickReseed first
-#   STEAM_USER=<login> ./workshop/publish.sh
+#   ./package.sh                                   # clean build + tests + stage dist/QuickReseed
+#   STEAM_USER=<login> ./workshop/publish.sh       # first run: creates a PRIVATE item
+#   STEAM_USER=<login> CHANGENOTE="..." ./workshop/publish.sh   # later runs: update that item
 #
-# Requires steamcmd (brew install --cask steamcmd) and a Steam account that owns Slay the Spire 2. SteamCMD will
-# prompt for the password and Steam Guard code interactively; nothing is stored by this script.
+# Needs steamcmd and a Steam account that owns Slay the Spire 2. If steamcmd has no cached login it prompts for
+# the password / Steam Guard code itself; this script never sees or stores credentials.
 #
-# First run creates a NEW hidden item (publishedfileid 0, visibility 2). Steam prints the new id; this script
-# writes it into workshop/published_id so later runs update that same item instead of creating duplicates.
+# The VDF keys map to ISteamUGC::SetItem*. Visibility: 0 public, 1 friends, 2 private, 3 unlisted. The first
+# upload is private (2) so the page can be checked before going public. SteamCMD writes the new publishedfileid
+# back into the VDF it was given; that id is saved to workshop/published_id so later runs update the same item.
+# Tags cannot be set through workshop_build_item; set them on the item's web page.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 : "${STEAM_USER:?set STEAM_USER to your Steam login name}"
 
-[ -f "$HERE/dist/QuickReseed/QuickReseed.dll" ] || { echo "Run ./package.sh first." >&2; exit 1; }
-[ -f "$HERE/workshop/preview.png" ] || { echo "Add workshop/preview.png (square, under 1 MB) first." >&2; exit 1; }
-
+CONTENT="$HERE/dist/QuickReseed"
+PREVIEW="$HERE/workshop/preview.png"
+DESCRIPTION_FILE="$HERE/workshop/description.bbcode"
 ID_FILE="$HERE/workshop/published_id"
-PUBLISHED_ID="$(cat "$ID_FILE" 2>/dev/null || echo 0)"
+
+[ -f "$CONTENT/QuickReseed.dll" ] || { echo "Run ./package.sh first." >&2; exit 1; }
+[ -f "$PREVIEW" ] || { echo "Missing $PREVIEW" >&2; exit 1; }
+[ "$(stat -f%z "$PREVIEW" 2>/dev/null || stat -c%s "$PREVIEW")" -lt 1048576 ] || { echo "preview.png must be under 1 MB" >&2; exit 1; }
+
+PUBLISHED_ID="$(tr -d '[:space:]' < "$ID_FILE" 2>/dev/null || true)"
+PUBLISHED_ID="${PUBLISHED_ID:-0}"
 VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$HERE/QuickReseed.json")"
 CHANGENOTE="${CHANGENOTE:-$VERSION}"
 
 VDF="$(mktemp -t quickreseed).vdf"
-sed -e "s|__REPO__|$HERE|g" \
-    -e "s|\"publishedfileid\"\t\"0\"|\"publishedfileid\"\t\"$PUBLISHED_ID\"|" \
-    -e "s|\"changenote\".*|\"changenote\"\t\t\"$CHANGENOTE\"|" \
-    "$HERE/workshop/item.vdf.template" > "$VDF"
+trap 'rm -f "$VDF"' EXIT
 
-if [ "$PUBLISHED_ID" != "0" ]; then
-  # Updating: leave title/description/visibility as edited on the Workshop page.
-  sed -i '' -e '/"title"/d' -e '/"description"/d' -e '/"visibility"/d' "$VDF"
+python3 - "$VDF" "$PUBLISHED_ID" "$CONTENT" "$PREVIEW" "$DESCRIPTION_FILE" "$CHANGENOTE" <<'PY'
+import sys
+vdf, published_id, content, preview, description_file, changenote = sys.argv[1:]
+
+def q(value: str) -> str:
+    # KeyValues strings: escape backslashes and quotes.
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+fields = [
+    ("appid", "2868840"),
+    ("publishedfileid", published_id),
+    ("contentfolder", content),
+    ("previewfile", preview),
+    ("changenote", changenote),
+]
+if published_id == "0":
+    # Only on creation. Afterwards the title, description and visibility are owned by the Workshop page, so an
+    # update never overwrites edits made there.
+    fields += [
+        ("visibility", "2"),
+        ("title", "Quick Reseed"),
+        ("description", open(description_file, encoding="utf-8").read().strip()),
+    ]
+
+with open(vdf, "w", encoding="utf-8") as f:
+    f.write('"workshopitem"\n{\n')
+    for key, value in fields:
+        f.write(f"\t{q(key)}\t{q(value)}\n")
+    f.write("}\n")
+PY
+
+echo "Uploading $VERSION (publishedfileid=$PUBLISHED_ID)"
+steamcmd +login "$STEAM_USER" +workshop_build_item "$VDF" +quit
+
+NEW_ID="$(python3 - "$VDF" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r'"publishedfileid"\s+"(\d+)"', text)
+print(m.group(1) if m else "")
+PY
+)"
+
+if [ -z "$NEW_ID" ] || [ "$NEW_ID" = "0" ]; then
+  echo "SteamCMD did not report a publishedfileid; the upload most likely failed. See the output above." >&2
+  exit 1
 fi
-
-echo "Uploading $VERSION (publishedfileid=$PUBLISHED_ID) using $VDF"
-LOG="$(mktemp -t quickreseed-steamcmd).log"
-steamcmd +login "$STEAM_USER" +workshop_build_item "$VDF" +quit | tee "$LOG"
 
 if [ "$PUBLISHED_ID" = "0" ]; then
-  NEW_ID="$(grep -oE 'PublishFileID[^0-9]*[0-9]+' "$LOG" | grep -oE '[0-9]+$' | tail -1 || true)"
-  if [ -n "$NEW_ID" ]; then
-    echo "$NEW_ID" > "$ID_FILE"
-    echo "Created Workshop item $NEW_ID (hidden). Saved to workshop/published_id - commit it."
-    echo "Review: https://steamcommunity.com/sharedfiles/filedetails/?id=$NEW_ID"
-  else
-    echo "Could not find the new PublishFileID in steamcmd output; check $LOG and write it to $ID_FILE by hand." >&2
-    exit 1
-  fi
+  echo "$NEW_ID" > "$ID_FILE"
+  echo "Created PRIVATE Workshop item $NEW_ID; saved to workshop/published_id (commit it)."
 fi
+echo "https://steamcommunity.com/sharedfiles/filedetails/?id=$NEW_ID"
