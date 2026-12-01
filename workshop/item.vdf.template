@@ -1,0 +1,11 @@
+"workshopitem"
+{
+	"appid"			"2868840"
+	"publishedfileid"	"0"
+	"contentfolder"		"__REPO__/dist/QuickReseed"
+	"previewfile"		"__REPO__/workshop/preview.png"
+	"visibility"		"2"
+	"title"			"Quick Reseed"
+	"description"		"Adds a Reseed button to the pause menu. One click (plus a confirm) restarts your run as the same character, in the same game mode, at the same ascension and with the same custom modifiers, on a brand-new random seed. Works in Standard, Custom, Blitz and Dread. No dependencies. All 17 game languages. Public and public-beta branches."
+	"changenote"		"v1.0.0 - initial release"
+}

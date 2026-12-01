@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+
+# Game assemblies (MegaCrit / Godot copyrighted binaries). Never commit these.
+lib/
+*.pck
+
+# Release staging
+dist/
+
+# Local tooling
+.claude/
+.vs/
+.vscode/
+.idea/
+*.user
+.DS_Store
+._*

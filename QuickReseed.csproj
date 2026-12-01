@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>QuickReseed</AssemblyName>
+    <RootNamespace>QuickReseed</RootNamespace>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Version>1.0.0</Version>
+    <Authors>laonawuli</Authors>
+    <Company>laonawuli</Company>
+    <Product>Quick Reseed</Product>
+
+    <!-- Reproducible output with no local paths baked in: the PDB path embedded in the DLL and the source paths
+         inside the PDB would otherwise contain the build machine's home directory. -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
+    <DebugType>portable</DebugType>
+
+    <!-- Folder holding sts2.dll, GodotSharp.dll and 0Harmony.dll. These are the game's own files and are never
+         committed; point this at your install, e.g.
+           dotnet build -p:Sts2DataDir="$HOME/.local/share/Steam/steamapps/common/Slay the Spire 2/data_sts2_linuxbsd_x86_64"
+         or copy them into ./lib (gitignored). -->
+    <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">$(MSBuildThisFileDirectory)lib</Sts2DataDir>
+  </PropertyGroup>
+
+  <Target Name="CheckGameReferences" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(Sts2DataDir)/sts2.dll')"
+           Text="sts2.dll not found in '$(Sts2DataDir)'. Copy sts2.dll, GodotSharp.dll and 0Harmony.dll from the game's data_sts2_* folder into ./lib, or pass -p:Sts2DataDir=&lt;that folder&gt;." />
+  </Target>
+
+  <PropertyGroup>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="sts2" HintPath="$(Sts2DataDir)/sts2.dll" Private="false" />
+    <Reference Include="GodotSharp" HintPath="$(Sts2DataDir)/GodotSharp.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(Sts2DataDir)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <None Include="QuickReseed.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
