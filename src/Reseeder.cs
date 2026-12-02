@@ -38,6 +38,12 @@ internal static class Reseeder
 
     private static bool _isReseeding;
 
+    /// <summary>
+    /// True only between our wipe to black finishing and the new run's first act being entered. Read by
+    /// SkipRedundantRoomFadeOutPatch: inside this window a room fade-out would animate an already-black screen.
+    /// </summary>
+    public static bool IsScreenAlreadyBlack { get; private set; }
+
     public static bool IsReseeding => _isReseeding;
 
     /// <summary>
@@ -141,6 +147,7 @@ internal static class Reseeder
             NRunMusicController.Instance?.StopMusic();
             RunManager.Instance.CleanUp();
             game.ReactionContainer.InitializeNetworking(new NetSingleplayerGameService());
+            IsScreenAlreadyBlack = true;
             await startRun();
 
             Log.Info($"[QuickReseed] Reseed complete, new seed {seed}");
@@ -169,6 +176,7 @@ internal static class Reseeder
         }
         finally
         {
+            IsScreenAlreadyBlack = false;
             _isReseeding = false;
         }
     }

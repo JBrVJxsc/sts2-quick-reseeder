@@ -19,7 +19,9 @@ public static class ModEntry
             Log.Error($"[{ModId}] This game build is missing members the mod needs: {string.Join(", ", missing)}");
         }
 
-        new Harmony(ModId).PatchAll(typeof(ModEntry).Assembly);
+        var harmony = new Harmony(ModId);
+        harmony.PatchAll(typeof(ModEntry).Assembly);
+        SkipRedundantRoomFadeOutPatch.TryApply(harmony);
         Log.Info($"[{ModId}] Initialized");
     }
 }
