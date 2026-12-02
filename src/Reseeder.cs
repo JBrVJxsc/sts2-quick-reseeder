@@ -20,17 +20,36 @@ using MegaCrit.Sts2.Core.Unlocks;
 
 namespace QuickReseed;
 
+/// <summary>Whether a restart keeps the current seed or rolls a new one.</summary>
+internal enum RestartMode
+{
+    /// <summary>Reseed: same character and mode, brand-new random seed.</summary>
+    NewSeed,
+
+    /// <summary>Replay Seed: the same run again from the start, on the same seed.</summary>
+    SameSeed,
+}
+
 /// <summary>
-/// The parameters that define "the same run on a different seed", snapshotted from the live RunState before it
-/// is torn down.
+/// Everything needed to start the restarted run, snapshotted from the live RunState before it is torn down.
+///
+/// For <see cref="RestartMode.SameSeed"/> the seed, act list and unlock state are the ones the current run started
+/// with. Re-deriving them would not reproduce the run: acts are rolled against current progress (an act that was
+/// undiscovered at the start is force-picked, and is discovered by now), and pools depend on unlocks, which may
+/// have grown since. The player's UnlockState is the snapshot taken at run start ("the unlocks are saved into the
+/// run save file"), so reusing it reproduces the original pools exactly.
 /// </summary>
 internal sealed record ReseedPlan(
+    RestartMode Mode,
     CharacterModel Character,
     bool IsPlayingRotatingCharacter,
     GameMode GameMode,
     bool IsCustomGame,
     int AscensionLevel,
-    IReadOnlyList<SerializableModifier> Modifiers);
+    IReadOnlyList<SerializableModifier> Modifiers,
+    string OriginalSeed,
+    IReadOnlyList<ActModel> OriginalActs,
+    SerializableUnlockState OriginalUnlockState);
 
 internal static class Reseeder
 {
@@ -72,10 +91,11 @@ internal static class Reseeder
         return null;
     }
 
-    public static ReseedPlan CapturePlan(RunState state)
+    public static ReseedPlan CapturePlan(RunState state, RestartMode mode)
     {
         var player = state.Players[0];
         return new ReseedPlan(
+            Mode: mode,
             Character: player.Character,
             IsPlayingRotatingCharacter: player.ExtraFields.IsPlayingRotatingCharacter,
             GameMode: state.GameMode,
@@ -83,7 +103,12 @@ internal static class Reseeder
             AscensionLevel: state.AscensionLevel,
             // The live modifiers are mutable and OnRunCreated has already run on them. Round-tripping through the
             // serializable form yields fresh mutable copies, the same path lobby network messages use.
-            Modifiers: state.Modifiers.Select(m => m.ToSerializable()).ToList());
+            Modifiers: state.Modifiers.Select(m => m.ToSerializable()).ToList(),
+            OriginalSeed: state.Rng.StringSeed,
+            // The run holds mutable act instances; map each back to its canonical model, as ActModel.FromSave does.
+            OriginalActs: state.Acts.Select(a => ModelDb.GetById<ActModel>(a.Id)).ToList(),
+            // Serialized now so the new run gets its own copy, never a reference into the run being torn down.
+            OriginalUnlockState: player.UnlockState.ToSerializable());
     }
 
     /// <summary>
@@ -118,10 +143,22 @@ internal static class Reseeder
         {
             // Everything that can fail on bad input runs before CleanUp(): until then the current run is untouched
             // and an exception just leaves the player where they were.
-            var seed = SeedHelper.GetRandomSeed();
-            // Same source every lobby screen uses for the local host player.
-            var unlockState = new UnlockState(SaveManager.Instance.Progress);
-            var acts = RollActs(seed, unlockState);
+            string seed;
+            UnlockState unlockState;
+            List<ActModel> acts;
+            if (plan.Mode == RestartMode.SameSeed)
+            {
+                seed = plan.OriginalSeed;
+                unlockState = UnlockState.FromSerializable(plan.OriginalUnlockState);
+                acts = plan.OriginalActs.ToList();
+            }
+            else
+            {
+                seed = SeedHelper.GetRandomSeed();
+                // Same source every lobby screen uses for the local host player.
+                unlockState = new UnlockState(SaveManager.Instance.Progress);
+                acts = RollActs(seed, unlockState);
+            }
             var modifiers = plan.Modifiers.Select(ModifierModel.FromSerializable).ToList();
             var player = Player.CreateForNewRun(plan.Character, unlockState, SingleplayerNetId);
             player.ExtraFields.IsPlayingRotatingCharacter = plan.IsPlayingRotatingCharacter;
@@ -129,8 +166,10 @@ internal static class Reseeder
                 game, player, acts, modifiers, seed, plan.GameMode, plan.IsCustomGame, plan.AscensionLevel);
 
             Log.Info(
-                $"[QuickReseed] Reseeding: character={plan.Character.Id.Entry} mode={plan.GameMode} " +
-                $"custom={plan.IsCustomGame} ascension={plan.AscensionLevel} modifiers={modifiers.Count} newSeed={seed}");
+                $"[QuickReseed] {(plan.Mode == RestartMode.SameSeed ? "Replaying seed" : "Reseeding")}: " +
+                $"character={plan.Character.Id.Entry} mode={plan.GameMode} custom={plan.IsCustomGame} " +
+                $"ascension={plan.AscensionLevel} modifiers={modifiers.Count} acts={string.Join(",", acts.Select(a => a.Id.Entry))} " +
+                $"seed={seed}");
 
             // The transition only swallows input once its fade has finished, and not at all in Instant fast
             // mode, so the old pause menu stays clickable through the load. Lock it first: a Give Up click
@@ -150,7 +189,7 @@ internal static class Reseeder
             IsScreenAlreadyBlack = true;
             await startRun();
 
-            Log.Info($"[QuickReseed] Reseed complete, new seed {seed}");
+            Log.Info($"[QuickReseed] {(plan.Mode == RestartMode.SameSeed ? "Replay" : "Reseed")} complete, seed {seed}");
         }
         catch (Exception e)
         {

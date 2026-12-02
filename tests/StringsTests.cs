@@ -16,7 +16,18 @@ public class StringsTests
         "jpn", "kor", "pol", "ptb", "rus", "spa", "tha", "tur",
     };
 
-    private static readonly string[] RequiredKeys = { Strings.ButtonKey, Strings.HeaderKey, Strings.BodyKey };
+    private static readonly string[] RequiredKeys =
+    {
+        Strings.ButtonKey, Strings.HeaderKey, Strings.BodyKey,
+        Strings.ReplayButtonKey, Strings.ReplayHeaderKey, Strings.ReplayBodyKey,
+    };
+
+    private static readonly string[] BodyKeys = { Strings.BodyKey, Strings.ReplayBodyKey };
+
+    private static readonly string[] PlainKeys =
+    {
+        Strings.ButtonKey, Strings.HeaderKey, Strings.ReplayButtonKey, Strings.ReplayHeaderKey,
+    };
 
     public static IEnumerable<object[]> AllLanguages() => GameLanguages.Select(l => new object[] { l });
 
@@ -45,24 +56,45 @@ public class StringsTests
 
     [Theory]
     [MemberData(nameof(AllLanguages))]
-    public void Body_uses_exactly_the_character_and_mode_placeholders(string language)
+    public void Bodies_use_exactly_the_character_and_mode_placeholders(string language)
     {
-        var body = Strings.Get(language, Strings.BodyKey);
-        var placeholders = Regex.Matches(body, @"\{(\d+)\}").Select(m => m.Groups[1].Value).OrderBy(v => v);
-        Assert.Equal(new[] { "0", "1" }, placeholders);
+        foreach (var key in BodyKeys)
+        {
+            var body = Strings.Get(language, key);
+            var placeholders = Regex.Matches(body, @"\{(\d+)\}").Select(m => m.Groups[1].Value).OrderBy(v => v);
+            Assert.Equal(new[] { "0", "1" }, placeholders);
 
-        // string.Format throws on stray braces; the popup calls it at click time, so prove it here.
-        var formatted = string.Format(body, "CHAR", "MODE");
-        Assert.Contains("CHAR", formatted);
-        Assert.Contains("MODE", formatted);
+            // string.Format throws on stray braces; the popup calls it at click time, so prove it here.
+            var formatted = string.Format(body, "CHAR", "MODE");
+            Assert.Contains("CHAR", formatted);
+            Assert.Contains("MODE", formatted);
+        }
     }
 
     [Theory]
     [MemberData(nameof(AllLanguages))]
-    public void Button_and_header_have_no_format_placeholders(string language)
+    public void Buttons_and_headers_have_no_format_placeholders(string language)
     {
-        Assert.DoesNotContain("{", Strings.Get(language, Strings.ButtonKey));
-        Assert.DoesNotContain("{", Strings.Get(language, Strings.HeaderKey));
+        foreach (var key in PlainKeys)
+        {
+            Assert.DoesNotContain("{", Strings.Get(language, key));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(AllLanguages))]
+    public void Reseed_and_replay_are_distinguishable(string language)
+    {
+        // Two adjacent pause-menu buttons; identical labels or popups would make them indistinguishable.
+        Assert.NotEqual(Strings.Get(language, Strings.ButtonKey), Strings.Get(language, Strings.ReplayButtonKey));
+        Assert.NotEqual(Strings.Get(language, Strings.HeaderKey), Strings.Get(language, Strings.ReplayHeaderKey));
+        Assert.NotEqual(Strings.Get(language, Strings.BodyKey), Strings.Get(language, Strings.ReplayBodyKey));
+    }
+
+    [Fact]
+    public void Simplified_chinese_replay_label_matches_the_requested_name()
+    {
+        Assert.Equal("同种子重开", Strings.Get("zhs", Strings.ReplayButtonKey));
     }
 
     [Fact]

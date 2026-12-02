@@ -11,8 +11,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 SIZE = 512
 BAND = 92
-# Square around the pause menu in a 1280x800 Steam Deck screenshot: "Paused" title at y~170, last button y~605.
-CROP = (330, 150, 950, 770)
+# Square around the pause menu in a 1280x800 Steam Deck screenshot: "Paused" title at y~145, last button y~655 (9 buttons with Quick Give Up, Replay Seed).
+CROP = (300, 105, 980, 785)
 GOLD = (236, 196, 84)
 CREAM = (238, 228, 205)
 TITLE_FONT = "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
@@ -46,7 +46,7 @@ def main(src: str, out: str) -> None:
         draw.text((x, y), text, font=font, fill=fill)
 
     centered("Quick Reseed", title_font, SIZE - BAND + 4, GOLD)
-    centered("Same run, new seed", sub_font, SIZE - BAND + 58, CREAM)
+    centered("New seed or the same one", sub_font, SIZE - BAND + 58, CREAM)
 
     canvas = canvas.filter(ImageFilter.UnsharpMask(radius=1.2, percent=60, threshold=2))
     canvas.save(out, "PNG", optimize=True)

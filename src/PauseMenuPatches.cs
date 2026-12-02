@@ -24,7 +24,14 @@ namespace QuickReseed;
 [HarmonyPatch]
 internal static class PauseMenuPatches
 {
-    private const string ButtonName = "QuickReseedButton";
+    // Both buttons sit directly above Give Up, in this order.
+    private static readonly RestartMode[] Modes = { RestartMode.NewSeed, RestartMode.SameSeed };
+
+    private static string ButtonName(RestartMode mode) =>
+        mode == RestartMode.SameSeed ? "QuickReplaySeedButton" : "QuickReseedButton";
+
+    private static string LabelKey(RestartMode mode) =>
+        mode == RestartMode.SameSeed ? Strings.ReplayButtonKey : Strings.ButtonKey;
 
     [HarmonyPatch(typeof(NPauseMenu), "_Ready")]
     [HarmonyPostfix]
@@ -33,13 +40,16 @@ internal static class PauseMenuPatches
         NPauseMenuButton ____settingsButton,
         NPauseMenuButton ____giveUpButton)
     {
-        try
+        foreach (var mode in Modes)
         {
-            AddReseedButton(____buttonContainer, ____settingsButton, ____giveUpButton);
-        }
-        catch (Exception e)
-        {
-            Log.Error($"[QuickReseed] Failed to create pause menu button: {e}");
+            try
+            {
+                AddButton(mode, ____buttonContainer, ____settingsButton, ____giveUpButton);
+            }
+            catch (Exception e)
+            {
+                Log.Error($"[QuickReseed] Failed to create {mode} pause menu button: {e}");
+            }
         }
     }
 
@@ -49,11 +59,11 @@ internal static class PauseMenuPatches
     {
         try
         {
-            RefreshReseedButton(____buttonContainer);
+            RefreshButtons(____buttonContainer);
         }
         catch (Exception e)
         {
-            Log.Error($"[QuickReseed] Failed to refresh pause menu button: {e}");
+            Log.Error($"[QuickReseed] Failed to refresh pause menu buttons: {e}");
             TryDisable(____buttonContainer);
         }
     }
@@ -66,84 +76,91 @@ internal static class PauseMenuPatches
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void AddReseedButton(Control container, NPauseMenuButton settingsButton, NPauseMenuButton giveUpButton)
+    private static void AddButton(RestartMode mode, Control container, NPauseMenuButton settingsButton, NPauseMenuButton giveUpButton)
     {
-        if (container.GetNodeOrNull<NPauseMenuButton>(ButtonName) != null)
+        if (container.GetNodeOrNull<NPauseMenuButton>(ButtonName(mode)) != null)
         {
             return;
         }
 
         var button = (NPauseMenuButton)settingsButton.Duplicate();
-        button.Name = ButtonName;
+        button.Name = ButtonName(mode);
 
         // Duplicate() shares the ShaderMaterial with the source button, so hovering one would light up both.
         var image = button.GetNode<TextureRect>("ButtonImage");
         image.Material = (ShaderMaterial)image.Material.Duplicate();
 
         container.AddChild(button);
+        // Inserting each one at Give Up's current index stacks them above it in creation order.
         container.MoveChild(button, giveUpButton.GetIndex());
-        SetLabel(button);
-        button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => OnPressed(container)));
+        SetLabel(mode, button);
+        button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => OnPressed(mode, container)));
         RebuildFocusChain(container);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void RefreshReseedButton(Control container)
+    private static void RefreshButtons(Control container)
     {
-        var button = container.GetNodeOrNull<NPauseMenuButton>(ButtonName);
-        if (button == null) return;
-
-        // NPauseMenu only sets its labels in _Ready; re-applying ours each time the menu opens picks up a
-        // language change made in Settings since then.
-        SetLabel(button);
-
         var reason = Reseeder.WhyCannotReseed();
-        if (reason == null)
+        foreach (var mode in Modes)
         {
-            button.Enable();
+            var button = container.GetNodeOrNull<NPauseMenuButton>(ButtonName(mode));
+            if (button == null) continue;
+
+            // NPauseMenu only sets its labels in _Ready; re-applying ours each time the menu opens picks up a
+            // language change made in Settings since then.
+            SetLabel(mode, button);
+
+            if (reason == null)
+            {
+                button.Enable();
+            }
+            else
+            {
+                button.Disable();
+            }
         }
-        else
-        {
-            button.Disable();
-            Log.Info($"[QuickReseed] Reseed disabled: {reason}");
-        }
+        if (reason != null) Log.Info($"[QuickReseed] Restart buttons disabled: {reason}");
     }
 
     private static void TryDisable(Control container)
     {
-        try
+        foreach (var mode in Modes)
         {
-            container.GetNodeOrNull<NPauseMenuButton>(ButtonName)?.Disable();
-        }
-        catch (Exception e)
-        {
-            Log.Error($"[QuickReseed] Failed to disable pause menu button: {e}");
+            try
+            {
+                container.GetNodeOrNull<NPauseMenuButton>(ButtonName(mode))?.Disable();
+            }
+            catch (Exception e)
+            {
+                Log.Error($"[QuickReseed] Failed to disable {mode} pause menu button: {e}");
+            }
         }
     }
 
-    private static void SetLabel(NPauseMenuButton button)
+    private static void SetLabel(RestartMode mode, NPauseMenuButton button)
     {
-        button.GetNode<MegaLabel>("Label").SetTextAutoSize(Strings.Get(Strings.ButtonKey));
+        button.GetNode<MegaLabel>("Label").SetTextAutoSize(Strings.Get(LabelKey(mode)));
     }
 
-    private static void OnPressed(Control container)
+    private static void OnPressed(RestartMode mode, Control container)
     {
-        _ = ConfirmAndReseedGuardedAsync(container);
+        _ = ConfirmAndReseedGuardedAsync(mode, container);
     }
 
     /// <summary>
     /// Swallows and logs everything instead of using TaskHelper.RunSafely, which rethrows and reports to the
     /// game's Sentry — a mod failure is not a game crash and should not be filed as one.
     /// </summary>
-    private static async Task ConfirmAndReseedGuardedAsync(Control container)
+    private static async Task ConfirmAndReseedGuardedAsync(RestartMode mode, Control container)
     {
         try
         {
-            await ConfirmAndReseedAsync(container);
+            await ConfirmAndReseedAsync(mode, container);
         }
         catch (Exception e)
         {
-            Log.Error($"[QuickReseed] Reseed flow failed: {e}");
+            Log.Error($"[QuickReseed] {mode} flow failed: {e}");
         }
     }
 
@@ -165,7 +182,7 @@ internal static class PauseMenuPatches
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task ConfirmAndReseedAsync(Control container)
+    private static async Task ConfirmAndReseedAsync(RestartMode restartMode, Control container)
     {
         if (Reseeder.WhyCannotReseed() is { } reason)
         {
@@ -173,8 +190,9 @@ internal static class PauseMenuPatches
             return;
         }
 
-        var plan = Reseeder.CapturePlan(Compat.CurrentRunState()!);
+        var plan = Reseeder.CapturePlan(Compat.CurrentRunState()!, restartMode);
         var (character, mode) = Reseeder.DescribeForUi(plan);
+        var sameSeed = restartMode == RestartMode.SameSeed;
 
         var modalContainer = NModalContainer.Instance;
         if (modalContainer == null || modalContainer.OpenModal != null)
@@ -197,20 +215,20 @@ internal static class PauseMenuPatches
             noButton: new LocString("main_menu_ui", "GENERIC_POPUP.cancel"),
             yesButton: new LocString("main_menu_ui", "GENERIC_POPUP.confirm"));
         popup.GetNode<NVerticalPopup>("VerticalPopup").SetText(
-            Strings.Get(Strings.HeaderKey),
-            string.Format(Strings.Get(Strings.BodyKey), character, mode));
+            Strings.Get(sameSeed ? Strings.ReplayHeaderKey : Strings.HeaderKey),
+            string.Format(Strings.Get(sameSeed ? Strings.ReplayBodyKey : Strings.BodyKey), character, mode));
 
         var confirmed = await confirmation;
         if (!confirmed)
         {
-            Log.Info("[QuickReseed] Reseed cancelled");
+            Log.Info($"[QuickReseed] {restartMode} cancelled");
             return;
         }
 
         // Re-check: the run may have ended (e.g. died to a delayed effect) while the popup was open.
         if (Reseeder.WhyCannotReseed() is { } lateReason)
         {
-            Log.Warn($"[QuickReseed] Reseed aborted after confirm: {lateReason}");
+            Log.Warn($"[QuickReseed] {restartMode} aborted after confirm: {lateReason}");
             return;
         }
 
