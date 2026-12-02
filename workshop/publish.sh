@@ -4,6 +4,7 @@
 #   ./package.sh                                   # clean build + tests + stage dist/QuickReseed
 #   STEAM_USER=<login> ./workshop/publish.sh       # first run: creates a PRIVATE item
 #   STEAM_USER=<login> CHANGENOTE="..." ./workshop/publish.sh   # later runs: update that item
+#   UPDATE_DESCRIPTION=1 ...                     # also replace the page description from description.bbcode
 #
 # Needs steamcmd and a Steam account that owns Slay the Spire 2. If steamcmd has no cached login it prompts for
 # the password / Steam Guard code itself; this script never sees or stores credentials.
@@ -34,9 +35,9 @@ CHANGENOTE="${CHANGENOTE:-$VERSION}"
 VDF="$(mktemp -t quickreseed).vdf"
 trap 'rm -f "$VDF"' EXIT
 
-python3 - "$VDF" "$PUBLISHED_ID" "$CONTENT" "$PREVIEW" "$DESCRIPTION_FILE" "$CHANGENOTE" <<'PY'
+python3 - "$VDF" "$PUBLISHED_ID" "$CONTENT" "$PREVIEW" "$DESCRIPTION_FILE" "$CHANGENOTE" "${UPDATE_DESCRIPTION:-0}" <<'PY'
 import sys
-vdf, published_id, content, preview, description_file, changenote = sys.argv[1:]
+vdf, published_id, content, preview, description_file, changenote, update_description = sys.argv[1:]
 
 def q(value: str) -> str:
     # KeyValues strings: escape backslashes and quotes.
@@ -57,6 +58,10 @@ if published_id == "0":
         ("title", "Quick Reseed"),
         ("description", open(description_file, encoding="utf-8").read().strip()),
     ]
+elif update_description == "1":
+    # Explicit opt-in (UPDATE_DESCRIPTION=1) for a release that changes what the mod does. This replaces the
+    # description on the Workshop page, including any edits made there. Title and visibility stay page-owned.
+    fields.append(("description", open(description_file, encoding="utf-8").read().strip()))
 
 with open(vdf, "w", encoding="utf-8") as f:
     f.write('"workshopitem"\n{\n')
